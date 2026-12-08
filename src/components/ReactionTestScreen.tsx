@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, ArrowRight, Check, Play, RotateCcw, ShieldAlert, SkipForward, X } from 'lucide-react';
-import type { AgeGroup, ReactionTestMetrics } from '../types/assessment';
-import { computeReactionMetrics, type RawTrialOutcome } from '../utils/scoring';
+import {
+  Activity,
+  ArrowRight,
+  Bookmark,
+  Check,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  SkipForward,
+  X,
+} from 'lucide-react';
+import type { AgeGroup, ReactionTestMetrics } from '../types/assessment.ts';
+import { computeReactionMetrics, type RawTrialOutcome } from '../utils/scoring.ts';
 
 interface ReactionTestScreenProps {
   ageGroup: AgeGroup;
+  canSaveForLater?: boolean;
+  onSaveForLater?: () => void;
   onComplete: (metrics: ReactionTestMetrics) => void;
   onSkip: () => void;
 }
@@ -52,6 +64,8 @@ const PRACTICE_SCHEDULE: PlannedTrial[] = [
 
 export default function ReactionTestScreen({
   ageGroup,
+  canSaveForLater = false,
+  onSaveForLater,
   onComplete,
   onSkip,
 }: ReactionTestScreenProps) {
@@ -276,7 +290,7 @@ export default function ReactionTestScreen({
   return (
     <section className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
       {/* Top protocol header */}
-      <div className="mb-6 flex items-center justify-between border-b border-slate-200 pb-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-4">
         <div>
           <span className="text-xs font-semibold tracking-wider text-teal-700 uppercase">
             STEP 2 · GO / NO-GO CPT
@@ -285,17 +299,32 @@ export default function ReactionTestScreen({
             60초 집중력 및 충동억제 반응 검사
           </h2>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            clearAllTimers();
-            onSkip();
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-        >
-          <SkipForward className="h-3.5 w-3.5" />
-          건너뛰고 설문 결과 보기
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canSaveForLater && onSaveForLater && (
+            <button
+              type="button"
+              onClick={() => {
+                clearAllTimers();
+                onSaveForLater();
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Bookmark className="h-3.5 w-3.5 text-teal-700" />
+              나중에 이어하기
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              clearAllTimers();
+              onSkip();
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <SkipForward className="h-3.5 w-3.5" />
+            건너뛰고 설문 결과 보기
+          </button>
+        </div>
       </div>
 
       {phase === 'intro' && (

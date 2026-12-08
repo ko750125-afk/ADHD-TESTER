@@ -1,33 +1,48 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, HelpCircle, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, CheckCircle2, HelpCircle } from 'lucide-react';
 import { getQuestionsByAgeGroup, getScaleByAgeGroup } from '../data/questions.ts';
 import type { AgeGroup } from '../types/assessment.ts';
 
 interface QuizScreenProps {
   ageGroup: AgeGroup;
   initialAnswers: Record<string, number>;
+  initialIndex: number;
+  onProgressSave: (answers: Record<string, number>, currentIndex: number) => void;
   onComplete: (answers: Record<string, number>) => void;
-  onCancel: () => void;
+  onSaveAndExit: (answers: Record<string, number>, currentIndex: number) => void;
 }
 
 export default function QuizScreen({
   ageGroup,
   initialAnswers,
+  initialIndex,
+  onProgressSave,
   onComplete,
-  onCancel,
+  onSaveAndExit,
 }: QuizScreenProps) {
   const questions = getQuestionsByAgeGroup(ageGroup);
   const scaleOptions = getScaleByAgeGroup(ageGroup);
+  const totalCount = questions.length;
 
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [currentIndex, setCurrentIndex] = useState<number>(() =>
+    Math.max(0, Math.min(totalCount - 1, initialIndex)),
+  );
   const [answers, setAnswers] = useState<Record<string, number>>(initialAnswers);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
 
   const currentQuestion = questions[currentIndex];
   const selectedValue = answers[currentQuestion.id];
-  const totalCount = questions.length;
   const answeredCount = Object.keys(answers).length;
   const progressPct = Math.round(((currentIndex + 1) / totalCount) * 100);
+
+  const goToIndex = useCallback(
+    (nextIdx: number, currentAnswers: Record<string, number>) => {
+      const clamped = Math.max(0, Math.min(totalCount - 1, nextIdx));
+      setCurrentIndex(clamped);
+      onProgressSave(currentAnswers, clamped);
+    },
+    [onProgressSave, totalCount],
+  );
 
   const handleSelectOption = useCallback(
     (value: number) => {
@@ -40,16 +55,28 @@ export default function QuizScreen({
       setAnswers(updated);
 
       if (currentIndex < totalCount - 1) {
+        const nextIndex = currentIndex + 1;
+        // Persist immediately with nextIndex so closing tab right away resumes cleanly at next question
+        onProgressSave(updated, nextIndex);
         setIsTransitioning(true);
         window.setTimeout(() => {
-          setCurrentIndex((prev) => Math.min(totalCount - 1, prev + 1));
+          setCurrentIndex(nextIndex);
           setIsTransitioning(false);
         }, 160);
       } else {
+        onProgressSave(updated, currentIndex);
         onComplete(updated);
       }
     },
-    [answers, currentIndex, currentQuestion.id, isTransitioning, onComplete, totalCount],
+    [
+      answers,
+      currentIndex,
+      currentQuestion.id,
+      isTransitioning,
+      onComplete,
+      onProgressSave,
+      totalCount,
+    ],
   );
 
   // Keyboard shortcuts: 1~5 (or 1~4 for youth), Left/Right arrow navigation
@@ -66,22 +93,34 @@ export default function QuizScreen({
       }
       if (e.key === 'ArrowLeft' && currentIndex > 0) {
         e.preventDefault();
-        setCurrentIndex((prev) => prev - 1);
-      } else if (e.key === 'ArrowRight' && selectedValue !== undefined && currentIndex < totalCount - 1) {
+        goToIndex(currentIndex - 1, answers);
+      } else if (
+        e.key === 'ArrowRight' &&
+        selectedValue !== undefined &&
+        currentIndex < totalCount - 1
+      ) {
         e.preventDefault();
-        setCurrentIndex((prev) => prev + 1);
+        goToIndex(currentIndex + 1, answers);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentIndex, handleSelectOption, scaleOptions, selectedValue, totalCount]);
+  }, [
+    answers,
+    currentIndex,
+    goToIndex,
+    handleSelectOption,
+    scaleOptions,
+    selectedValue,
+    totalCount,
+  ]);
 
   return (
     <section className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
       {/* Top Progress & Context Header */}
       <div className="mb-6">
-        <div className="flex items-center justify-between text-xs font-medium text-slate-600">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-teal-800">
               {ageGroup === 'adult' ? '성인 자가진단 (ASRS-v1.1)' : '아동·청소년 보호자 관찰'}
             </span>
@@ -95,9 +134,18 @@ export default function QuizScreen({
               </span>
             )}
           </div>
-          <span className="tabular-nums font-bold text-slate-900">
-            {String(currentIndex + 1).padStart(2, '0')} / {totalCount}
-          </span>
+
+          <div className="flex items-center gap-3">
+            {answeredCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                자동 저장됨 ({answeredCount}/{totalCount})
+              </span>
+            )}
+            <span className="tabular-nums font-bold text-slate-900">
+              {String(currentIndex + 1).padStart(2, '0')} / {totalCount}
+            </span>
+          </div>
         </div>
 
         {/* Clean Progress Track */}
@@ -124,7 +172,7 @@ export default function QuizScreen({
           Q{currentQuestion.number}. {currentQuestion.text}
         </h2>
 
-        {/* Everyday Context Example (No decorative left stripe) */}
+        {/* Everyday Context Example */}
         <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
           <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
           <div>
@@ -134,7 +182,11 @@ export default function QuizScreen({
         </div>
 
         {/* Large Low-Friction Scale Options */}
-        <div className="mt-6 space-y-2.5" role="radiogroup" aria-label={`문항 ${currentQuestion.number} 응답 선택`}>
+        <div
+          className="mt-6 space-y-2.5"
+          role="radiogroup"
+          aria-label={`문항 ${currentQuestion.number} 응답 선택`}
+        >
           {scaleOptions.map((opt, idx) => {
             const isSelected = selectedValue === opt.value;
             return (
@@ -185,11 +237,11 @@ export default function QuizScreen({
         </div>
 
         {/* Bottom Navigation Controls */}
-        <div className="mt-7 flex items-center justify-between border-t border-slate-100 pt-4">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))}
+              onClick={() => goToIndex(currentIndex - 1, answers)}
               disabled={currentIndex === 0}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -199,25 +251,28 @@ export default function QuizScreen({
 
             <button
               type="button"
-              onClick={onCancel}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              onClick={() => onSaveAndExit(answers, currentIndex)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              처음으로
+              <Bookmark className="h-3.5 w-3.5 text-teal-700" />
+              {answeredCount > 0 ? '임시저장 후 나중에 이어하기' : '처음으로'}
             </button>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="hidden text-[11px] text-slate-400 sm:inline">
-              단축키 숫자 <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono">1</kbd>~
-              <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono">{scaleOptions.length}</kbd>
+              단축키 숫자{' '}
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono">1</kbd>~
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1 font-mono">
+                {scaleOptions.length}
+              </kbd>
             </span>
 
             {currentIndex < totalCount - 1 ? (
               <button
                 type="button"
                 disabled={selectedValue === undefined}
-                onClick={() => setCurrentIndex((prev) => Math.min(totalCount - 1, prev + 1))}
+                onClick={() => goToIndex(currentIndex + 1, answers)}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 다음

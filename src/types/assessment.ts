@@ -92,3 +92,12 @@ export interface SavedAssessmentRecord {
   reaction: ReactionTestMetrics | null;
   integratedRisk: RiskLevel;
 }
+
+export interface AssessmentDraft {
+  ageGroup: AgeGroup;
+  includeReactionTest: boolean;
+  stage: 'quiz' | 'reaction';
+  currentIndex: number;
+  answers: Record<string, number>;
+  updatedAt: string;
+}

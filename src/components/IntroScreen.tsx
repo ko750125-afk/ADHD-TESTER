@@ -1,24 +1,30 @@
 import {
   Activity,
   ArrowRight,
+  Bookmark,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   History,
   Lock,
+  Play,
   ShieldCheck,
+  Trash2,
   User,
   Users,
 } from 'lucide-react';
-import type { AgeGroup } from '../types/assessment.ts';
+import type { AgeGroup, AssessmentDraft } from '../types/assessment.ts';
 
 interface IntroScreenProps {
   selectedAgeGroup: AgeGroup;
   includeReactionTest: boolean;
   savedCount: number;
+  savedDraft: AssessmentDraft | null;
   onSelectAgeGroup: (ageGroup: AgeGroup) => void;
   onToggleReactionTest: (include: boolean) => void;
-  onStart: () => void;
+  onStartNew: () => void;
+  onResumeDraft: () => void;
+  onDiscardDraft: () => void;
   onOpenHistory: () => void;
 }
 
@@ -26,16 +32,92 @@ export default function IntroScreen({
   selectedAgeGroup,
   includeReactionTest,
   savedCount,
+  savedDraft,
   onSelectAgeGroup,
   onToggleReactionTest,
-  onStart,
+  onStartNew,
+  onResumeDraft,
+  onDiscardDraft,
   onOpenHistory,
 }: IntroScreenProps) {
+  const draftAnsweredCount = savedDraft ? Object.keys(savedDraft.answers).length : 0;
+  const draftProgressPct = savedDraft
+    ? savedDraft.stage === 'reaction'
+      ? 100
+      : Math.round((draftAnsweredCount / 18) * 100)
+    : 0;
+
+  const draftSavedTime = savedDraft
+    ? new Date(savedDraft.updatedAt).toLocaleString('ko-KR', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:py-14">
+      {/* Resume Saved Draft Banner (Displayed prominently when an unfinished survey exists) */}
+      {savedDraft && (
+        <div className="mb-8 rounded-2xl border border-teal-300 bg-teal-50/70 p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-semibold text-white">
+                  <Bookmark className="h-3 w-3" />
+                  진행 중인 설문 임시저장됨
+                </span>
+                <span className="text-xs font-semibold text-teal-950">
+                  {savedDraft.ageGroup === 'adult'
+                    ? '성인 본인 자가진단 (WHO ASRS-v1.1)'
+                    : '아동·청소년 보호자 관찰 (DSM-5/SNAP-IV)'}
+                </span>
+                <span className="tabular-nums text-xs text-slate-500">
+                  · 마지막 저장 {draftSavedTime}
+                </span>
+              </div>
+
+              <p className="mt-2 text-sm font-medium text-slate-800">
+                {savedDraft.stage === 'reaction'
+                  ? '설문 18문항 응답을 모두 마쳤으며, 60초 집중력 반응 검사 단계부터 바로 이어서 진행할 수 있습니다.'
+                  : `전체 18문항 중 ${draftAnsweredCount}문항 응답 완료 (${draftProgressPct}%) — Q${savedDraft.currentIndex + 1}번 문항부터 바로 이어서 진행합니다.`}
+              </p>
+
+              <div className="mt-2.5 h-1.5 max-w-md overflow-hidden rounded-full bg-teal-200/70">
+                <div
+                  className="h-full rounded-full bg-teal-700 transition-all"
+                  style={{ width: `${draftProgressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onResumeDraft}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-800"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                이어서 계속하기
+              </button>
+              <button
+                type="button"
+                onClick={onDiscardDraft}
+                aria-label="임시저장된 설문 삭제"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-xs font-medium text-slate-600 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                삭제
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Asymmetric 2-Column Clinical Assessment Entry */}
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12">
-        {/* Left Column: Editorial & Clinical Framing (No card wrapper) */}
+        {/* Left Column: Editorial & Clinical Framing */}
         <div className="lg:col-span-7 lg:pr-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold tracking-wide text-teal-800">
             <ClipboardCheck className="h-3.5 w-3.5" />
@@ -50,20 +132,20 @@ export default function IntroScreen({
           </h1>
 
           <p className="mt-4 text-base leading-relaxed text-slate-600">
-            단순 총점 합산이 아닌 문항별 공식 선별 임계값과 <strong>60초 Go/No-Go 실시간 반응 측정</strong>을
-            결합하여 부주의, 실행 지연, 충동 조절 경향을 정밀하게 분석합니다.
+            단순 총점 합산이 아닌 문항별 공식 선별 임계값과{' '}
+            <strong>60초 Go/No-Go 실시간 반응 측정</strong>을 결합하여 부주의, 실행 지연, 충동 조절 경향을 정밀하게 분석합니다.
           </p>
 
-          {/* Key Protocol Specs separated by hairlines instead of generic cards */}
+          {/* Key Protocol Specs separated by hairlines */}
           <dl className="mt-8 divide-y divide-slate-200 border-y border-slate-200">
             <div className="flex items-start gap-3.5 py-4">
               <Clock className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
               <div>
                 <dt className="text-sm font-semibold text-slate-900">
-                  최근 6개월간의 일관된 일상 패턴 기준 (약 3~4분 소요)
+                  최근 6개월간의 일관된 일상 패턴 기준 · 자동 이어하기 지원
                 </dt>
                 <dd className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                  어제 하루의 일시적 피로가 아니라 지난 6개월 동안 가정·직장·학교에서 반복된 경험을 떠올리며 응답해 주세요.
+                  검사 도중 화면을 닫거나 잠시 멈추더라도 응답 내역이 자동 임시저장되어 언제든 멈춘 문항부터 이어서 완료할 수 있습니다.
                 </dd>
               </div>
             </div>
@@ -87,7 +169,7 @@ export default function IntroScreen({
                   외부 서버 전송 없는 100% 브라우저 로컬 저장
                 </dt>
                 <dd className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                  모든 응답과 검사 기록은 현재 사용 중인 기기의 브라우저(localStorage)에만 저장되며 언제든 즉시 삭제할 수 있습니다.
+                  진행 중인 임시 설문과 완료된 검사 기록 모두 현재 기기의 브라우저(localStorage)에만 보관되며 언제든 삭제할 수 있습니다.
                 </dd>
               </div>
             </div>
@@ -98,10 +180,10 @@ export default function IntroScreen({
               <button
                 type="button"
                 onClick={onOpenHistory}
-                className="inline-flex items-center gap-2 text-sm font-semibold text-teal-700 underline-offset-4 hover:text-teal-800 hover:underline"
+                className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-teal-700 underline-offset-4 hover:text-teal-800 hover:underline"
               >
                 <History className="h-4 w-4" />
-                이 기기에 저장된 이전 검사 기록 {savedCount}건 비교·열람하기 →
+                이 기기에 저장된 완료 검사 기록 {savedCount}건 비교·열람하기 →
               </button>
             </div>
           )}
@@ -109,7 +191,9 @@ export default function IntroScreen({
 
         {/* Right Column: Interactive Configuration Panel */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 lg:col-span-5">
-          <h2 className="text-base font-bold text-slate-900">검사 대상 및 구성 선택</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            {savedDraft ? '새 검사 처음부터 시작하기' : '검사 대상 및 구성 선택'}
+          </h2>
           <p className="mt-1 text-xs text-slate-500">
             연령대에 따라 표준 선별 척도와 판정 기준이 다르게 적용됩니다.
           </p>
@@ -205,15 +289,21 @@ export default function IntroScreen({
             </label>
           </div>
 
-          {/* Primary CTA */}
+          {/* Start CTA (Secondary border style if a draft banner is already the primary action above) */}
           <button
             type="button"
-            onClick={onStart}
-            className="mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:bg-teal-900"
+            onClick={onStartNew}
+            className={`mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold transition-colors ${
+              savedDraft
+                ? 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                : 'bg-teal-700 text-white hover:bg-teal-800 active:bg-teal-900'
+            }`}
           >
-            {selectedAgeGroup === 'adult'
-              ? '성인 ADHD 선별 검사 시작하기'
-              : '아동·청소년 관찰 검사 시작하기'}
+            {savedDraft
+              ? `${selectedAgeGroup === 'adult' ? '성인' : '아동·청소년'} 새 검사 처음부터 시작`
+              : selectedAgeGroup === 'adult'
+                ? '성인 ADHD 선별 검사 시작하기'
+                : '아동·청소년 관찰 검사 시작하기'}
             <ArrowRight className="h-4 w-4" />
           </button>
 
@@ -228,7 +318,7 @@ export default function IntroScreen({
 
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-[11px] text-slate-400">
             <span className="inline-flex items-center gap-1">
-              <CheckCircle2 className="h-3 w-3 text-teal-600" /> 회원가입 불필요
+              <CheckCircle2 className="h-3 w-3 text-teal-600" /> 자동 임시저장 지원
             </span>
             <span className="inline-flex items-center gap-1">
               <CheckCircle2 className="h-3 w-3 text-teal-600" /> 키보드 단축키 지원

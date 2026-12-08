@@ -4,6 +4,11 @@ import {
   computeReactionMetrics,
   evaluateSurvey,
 } from '../src/utils/scoring.ts';
+import {
+  clearAssessmentDraft,
+  loadAssessmentDraft,
+  saveAssessmentDraft,
+} from '../src/utils/storage.ts';
 
 function assertEqual<T>(actual: T, expected: T, message: string): void {
   if (actual !== expected) {
@@ -72,4 +77,50 @@ assertEqual(
   'Integrated risk escalation check',
 );
 
-console.log('All scoring & Go/No-Go metrics verification tests passed!');
+// 6. Draft auto-save & resume round-trip verification (in-memory localStorage mock)
+const memStore = new Map<string, string>();
+Object.defineProperty(globalThis, 'window', {
+  value: {
+    localStorage: {
+      getItem: (k: string) => memStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memStore.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memStore.delete(k);
+      },
+    },
+  },
+  configurable: true,
+});
+
+// Empty answers should not leave a stale 0-answer draft
+assertEqual(
+  saveAssessmentDraft({
+    ageGroup: 'adult',
+    includeReactionTest: true,
+    stage: 'quiz',
+    currentIndex: 0,
+    answers: {},
+  }),
+  null,
+  'Empty draft should not be saved',
+);
+
+// Partial quiz progress should persist and restore cleanly
+saveAssessmentDraft({
+  ageGroup: 'youth',
+  includeReactionTest: true,
+  stage: 'quiz',
+  currentIndex: 6,
+  answers: { 'youth-1': 2, 'youth-2': 1, 'youth-3': 3 },
+});
+const restored = loadAssessmentDraft();
+assertEqual(restored?.ageGroup, 'youth', 'Restored draft ageGroup');
+assertEqual(restored?.currentIndex, 6, 'Restored draft question index');
+assertEqual(Object.keys(restored?.answers ?? {}).length, 3, 'Restored draft answer count');
+
+clearAssessmentDraft();
+assertEqual(loadAssessmentDraft(), null, 'Draft must be cleared after completion or discard');
+
+console.log('All scoring, Go/No-Go metrics, and draft persistence tests passed!');
